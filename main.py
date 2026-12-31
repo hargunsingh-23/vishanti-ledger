@@ -2,7 +2,7 @@ import sqlite3
 import hashlib
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, HTTPException, Form, Request, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -152,17 +152,26 @@ def list_tickets():
 
 @app.post("/tickets")
 def file_ticket(category: str = Form(...), priority: str = Form(...), description: str = Form(...), petitioner_name: str = Form("Anonymous")):
+    category = category.strip()
+    priority = priority.strip()
+    description = description.strip()
+    petitioner_name = petitioner_name.strip() or "Anonymous"
+
+    if not category or not priority or not description:
+        raise HTTPException(status_code=400, detail="category, priority, and description must not be empty.")
+
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
-    
-    now = datetime.utcnow().isoformat()
-    sla_due = (datetime.utcnow() + timedelta(hours=24)).isoformat() # Example 24h SLA
-    
+
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
+    sla_due = (now_dt + timedelta(hours=24)).isoformat() # Example 24h SLA
+
     cursor.execute("""
         INSERT INTO tickets (category, priority, status, description, petitioner_id, sla_due_at, created_at)
         VALUES (?, ?, 'Filed', ?, NULL, ?, ?)
     """, (category, priority, description, sla_due, now))
-    
+
     ticket_id = cursor.lastrowid
     conn.commit()
     conn.close()
